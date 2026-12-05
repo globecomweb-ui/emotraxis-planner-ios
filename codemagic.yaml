@@ -1,0 +1,48 @@
+workflows:
+  planner-simulator:
+    name: EMOTRAXIS Planner - simulatore iOS
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      node: "22"
+    scripts:
+      - name: Prepara iOS
+        script: |
+          set -eu
+          unzip -oq "$CM_BUILD_DIR/EMOTRAXIS-Planner-iOS-1.0.1.zip" -x codemagic.yaml
+          bash native/prepare.sh
+      - name: Compila il Planner per simulatore
+        script: |
+          set -eu
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --keepParent build/Build/Products/Debug-iphonesimulator/App.app "$CM_BUILD_DIR/Planner-simulator.zip"
+    artifacts:
+      - $CM_BUILD_DIR/Planner-simulator.zip
+  planner-testflight:
+    name: EMOTRAXIS Planner - TestFlight
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Codemagic Drone Emotions
+    environment:
+      xcode: latest
+      node: "22"
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: it.droneemotions.emotraxisplanner
+    scripts:
+      - name: Prepara iOS
+        script: |
+          set -eu
+          unzip -oq "$CM_BUILD_DIR/EMOTRAXIS-Planner-iOS-1.0.1.zip" -x codemagic.yaml
+          bash native/prepare.sh
+      - name: Firma e genera IPA
+        script: |
+          set -eu
+          (cd ios/App && agvtool new-marketing-version 1.0.1 && agvtool new-version -all "$BUILD_NUMBER")
+          xcode-project use-profiles
+          xcode-project build-ipa --project ios/App/App.xcodeproj --scheme App
+    artifacts:
+      - $CM_BUILD_DIR/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
